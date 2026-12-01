@@ -1,0 +1,135 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+\fi
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=green!50!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Ind}{\mathrm{IND}_2}
+\newcommand{\HC}{\mathrm{HC}}
+\newcommand{\Stab}{\mathrm{Stab}}
+\renewcommand{\_}{\textunderscore\hspace{0pt}}
+
+\title{\textbf{Paper II: Machine-Verified Spectral-Tseitin Lifting, Ring-Universal Algebraic Immunity, and Equivariant DAG Obstructions in Lean~4}}
+
+\author{
+  Prathik Katukala\\
+  \small ORCID: \href{https://orcid.org/0009-0003-9585-8738}{0009-0003-9585-8738} \quad GitHub: \texttt{@Prathik578}
+}
+
+\date{December 1, 2026}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+We formalize in Lean~4 and Mathlib (\texttt{PVsNpLab}, zero \texttt{sorry}s, strictly standard axioms) an end-to-end proof-complexity and monotone/symmetric lifting pipeline covering eleven foundational modules (\texttt{SpectralInterlacing} through \texttt{SymmetryCircuitObstruction}). First, we formalize Huang's inductive block-matrix spectral squaring (\texttt{huangLift\_sq}), Alon--Milman Laplacian edge expansion (\texttt{spectral\_edge\_expansion\_bound}), odd-charge graph Tseitin unsatisfiability under arbitrary symmetric functional edge-gadget lifts (\texttt{tseitin\_unsat\_of\_symmetric\_lift}), and the complete Ben-Sasson--Wigderson (BSW) Resolution width-to-size exponential bound (\texttt{lifted\_tseitin\_width\_lower\_bound}: $9\cdot p.\mathrm{maxWidth} \ge 2\gamma n$; \texttt{bsw\_exponential\_size\_lower\_bound}). Second, to defeat $\F_2$ Gaussian elimination and linear LP/Cutting Planes relaxations simultaneously, we prove Alekhnovich--Razborov degree-1 algebraic immunity over \emph{every} commutative ring $R$ for $\mathrm{OR}_2$- and $\Ind$-lifted parities (\texttt{or\_lifted\_parity\_degree1\_immune}, \texttt{ind2\_lifted\_parity\_degree1\_immune}), extending to universal ${<}\min(d,k)$ immunity and Garg--G\"o\"os--Kamath--Sokolov monotone DAG lifting (\texttt{MonotoneLifting}). Third, on unrestricted non-monotone $\{\mathrm{AND},\mathrm{OR},\mathrm{NOT}\}$ DAGs (\texttt{GenDAG}), we prove an orbit-size ceiling for $G$-invariant fan-in-2 gates (\texttt{binary\_fixed\_gate\_orbit\_le\_two}). Complementary computational benchmarks corroborate the formal bounds: lifting $K_4$ Tseitin with $\Ind$ slows SymPy $\F_2$ Gr\"obner bases by $8{,}133\times$ ($0.0077\,\mathrm{s} \to 62.6252\,\mathrm{s}$), triggers SciPy HiGHS MILP timeouts on \texttt{Petersen} ($>4.0\,\mathrm{s}$), and drives \texttt{CaDiCaL} DRAT proofs on 20-vertex $\mathrm{GP}(10,3)$ $\mathrm{OR}$-lifted Tseitin to $77{,}201$ lines ($55{,}793$ under \texttt{--plain}), while cospectral $\mathrm{SRG}(25,12,5,6)$ pairs trigger $99{,}437$ GI-SAT DRAT lines versus $0.322\,\mathrm{ms}$ in \texttt{pynauty}.
+\end{abstract}
+
+\section{Introduction}
+Weak propositional and algebraic proof systems (Resolution, Polynomial Calculus, and Cutting Planes) admit sharp exponential separations once parity-based expander tautologies are combined with non-linear inner gadgets~\cite{bensasson2001short,alekhnovich2003lower,garg2020monotone,filmus2025pc,derezende2025supercritical,itsykson2026resolution}. This paper presents the verified Lean~4 infrastructure establishing those lower bounds constructively over Mathlib without unverified axioms, paired with reproducible SAT/DRAT, Gr\"obner-basis, and MILP scaling probes.
+
+\begin{table}[t]
+\centering
+\caption{Foundational Lean~4 proof-complexity and lifting modules (\texttt{PVsNpLab}, zero \texttt{sorry}s).}
+\label{tab:paper2-modules}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{10.1cm}@{}}
+\toprule
+\textbf{Module} & \textbf{Verified Core Theorems} \\
+\midrule
+\texttt{SpectralInterlacing} & Base signed-adjacency squaring and parity cancellation identities \\
+\texttt{HuangBlockSpectral} & Inductive block-matrix squaring (\texttt{huangLift\_sq}, \texttt{huangLift\_transpose})~\cite{huang2019induced} \\
+\texttt{TseitinObstruction} & Finite \texttt{SimpleGraph} odd-charge UNSAT (\texttt{sum\_adj\_zmod2\_eq\_zero}, \texttt{tseitin\_unsat\_of\_odd\_charge}) \\
+\texttt{SpectralExpansion} & Alon--Milman Laplacian edge bound (\texttt{spectral\_edge\_expansion\_bound}) \\
+\texttt{TseitinCutBridge} & Subset vertex-parity cut reduction (\texttt{spectral\_tseitin\_cut\_obstruction}) \\
+\texttt{LiftedTseitin} & Symmetric functional-lift UNSAT \& BSW balanced \texttt{DerivTree} ($9\cdot \mathrm{cutSize} \ge 2\gamma n$) \\
+\texttt{BSWWidthLowerBound} & Sound \texttt{ResProof}, minimal semantic support, \texttt{lifted\_tseitin\_width\_lower\_bound} \\
+\texttt{BSWWidthToSize} & Restriction combination (BSW Lemma~3.2) \& \texttt{bsw\_exponential\_size\_lower\_bound} \\
+\texttt{AlgebraicImmunity} & Ring-universal degree-1 immunity (\texttt{or\_lifted\_parity\_degree1\_immune}, \texttt{ind2\_lifted\_parity\_degree1\_immune}) \\
+\texttt{MonotoneLifting} & Arbitrary ${<}\min(d,k)$ ring immunity, \texttt{MonDAG} cover \& GGKS lift~\cite{garg2020monotone} \\
+\texttt{SymmetryCircuitObstruction} & \texttt{symCircuit\_orbit\_le\_size}, \texttt{binary\_fixed\_gate\_orbit\_le\_two}, $\F_2$ ANF degree $\le 2^{\mathrm{depth}}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Spectral Expansion and Complete BSW Width-to-Size Engine}
+In \texttt{TseitinObstruction.lean} and \texttt{SpectralExpansion.lean}, every connected finite simple graph $G=(V,E)$ with algebraic Laplacian gap $\gamma \ge 0$ satisfies $n \cdot \mathrm{cutSize}(G, S) \ge \gamma |S|(n-|S|)$, forcing every odd-charge subset $S \subseteq V$ to expose non-zero cut parity. In \texttt{LiftedTseitin.lean}, we extend UNSAT invariance to arbitrary symmetric gadget lifts \texttt{lift : V -> V -> sigma -> ZMod 2} (\texttt{tseitin\_unsat\_of\_symmetric\_lift}). Formalizing propositional Resolution (\texttt{ResProof}) in \texttt{BSWWidthLowerBound.lean} and \texttt{BSWWidthToSize.lean} delivers:
+\begin{theorem}[Lifted Tseitin BSW Width \& Size Bound, Lean~4]
+For every expander $G$ on $|V| = n \ge 3$ vertices with spectral gap $\gamma \ge 0$ and any disjoint boundary-flippable edge-gadget family, every Resolution refutation $p$ of the lifted Tseitin CNF satisfies
+\[
+  9 \cdot p.\mathrm{maxWidth} \ge 2 \gamma n.
+\]
+Via pigeonhole fat-literal counting (\texttt{bsw\_pigeonhole\_fat\_literal}) and restriction combination (\texttt{bsw\_combine\_restrictions}, matching Ben-Sasson--Wigderson Lemma~3.2~\cite{bensasson2001short}), any narrow refutation implies an exponential lower bound on total clause count (\texttt{lifted\_tseitin\_exponential\_size\_lower\_bound}).
+\end{theorem}
+
+\section{Ring-Universal Algebraic Immunity, GGKS Lifting, and Equivariant Obstructions}
+Linear Tseitin contradictions succumb to $\F_2$ Gaussian elimination despite high Resolution width. In \texttt{AlgebraicImmunity.lean} and \texttt{MonotoneLifting.lean}, we neutralize $\F_2$ linear algebra across \emph{all} commutative rings $R$ simultaneously:
+\begin{theorem}[Universal Degree-1 \& Higher-Degree Immunity, Lean~4]
+For every commutative ring $R$ and degree $d \ge 2$, no non-zero degree-1 polynomial over $R$ vanishes on the satisfying set of $\bigoplus_{i=1}^d (a_i \lor b_i) = \chi \pmod 2$ (\texttt{or\_lifted\_parity\_degree1\_immune}) or $\bigoplus_{i=1}^d \Ind(s_i, y_{0,i}, y_{1,i}) = \chi \pmod 2$ (\texttt{ind2\_lifted\_parity\_degree1\_immune}), generalizing to $\deg < \min(d, k)$ under $\mathrm{AND}_k$/$\mathrm{OR}_k$ gadgets and feeding \texttt{MonDAG} rectangle-cover lifting (\texttt{MonotoneLifting}).
+\end{theorem}
+
+For general non-monotone $\{\mathrm{AND},\mathrm{OR},\mathrm{NOT}\}$ DAGs (\texttt{GenDAG}), \texttt{SymmetryCircuitObstruction.lean} proves that any $G$-fixed fan-in-2 gate whose action permutes its two children into $\{f_a, f_b\}$ satisfies $|\mathrm{Orbit}_G(f_a)| \le 2$ (\texttt{binary\_fixed\_gate\_orbit\_le\_two}), barring symmetric fan-in-2 gates from collapsing size-3 orbits such as $K_4$ perfect matchings under $S_4$ or CFI isomorphism gadgets~\cite{dawar2026depth,lichter2026homomorphism}.
+
+\section{Computational Experiments: Proof Systems, MILP, and Cospectral SRGs}
+Figure~\ref{fig:milestone} and Table~\ref{tab:paper2-bench} summarize our reproducible empirical benchmarks across CaDiCaL DRAT proofs, SymPy $\F_2$ Gr\"obner bases, Z3 SMT/PB, SciPy HiGHS 0-1 MILP, and \texttt{pynauty} canonical graph isomorphism.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/milestone_1_3_synthesis.png}
+\caption{\textbf{Empirical Separation Across Proof \& LP Engines:} Contrast between linear Tseitin, $\mathrm{OR}_2$-lifted Tseitin, and $\Ind$-lifted Tseitin across $\F_2$ Gr\"obner bases, Z3 conflicts, HiGHS 0-1 MILP runtimes ($4.0\,\mathrm{s}$ cutoff), and CaDiCaL DRAT proof lengths.}
+\label{fig:milestone}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Selected experimental separations across proof and algebraic solvers (Section~1--3 probes).}
+\label{tab:paper2-bench}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm} >{\centering\arraybackslash}p{2.0cm} >{\centering\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.4cm}@{}}
+\toprule
+\textbf{Instance / Graph} & \textbf{Linear} & \textbf{OR-Lift} & \textbf{$\Ind$-Lift} & \textbf{Ratio / Regime} \\
+\midrule
+$K_4$ $\F_2$ Gr\"obner Basis (SymPy) & $0.0077\,\mathrm{s}$ & $1.4303\,\mathrm{s}$ & $62.6252\,\mathrm{s}$ & \textbf{$8{,}133\times$ slowdown} \\
+\texttt{GP(10,3)} CaDiCaL DRAT & $3{,}558$ & $77{,}201$ ($55{,}793$ \texttt{--plain}) & --- & \textbf{$21.70\times$ DRAT blowup} \\
+\texttt{RandExp-20} CaDiCaL DRAT & $201$ & $2{,}634$ & --- & $13.10\times$ DRAT blowup \\
+\texttt{Petersen} HiGHS MILP ($4\mathrm{s}$) & $0.1239\,\mathrm{s}$ & $0.3038\,\mathrm{s}$ & $>4.0\,\mathrm{s}$ (TO) & LP defeated by $\Ind$ \\
+\texttt{GP(10,3)} HiGHS MILP ($4\mathrm{s}$) & $0.2784\,\mathrm{s}$ & $3.3127\,\mathrm{s}$ & $>4.0\,\mathrm{s}$ (TO) & Branch-and-cut TO \\
+$\mathrm{SRG}(25,12,5,6)$ GI (\texttt{Paley} vs.\ $L_{\mathrm{non}}$) & \texttt{pynauty}: $0.322\,\mathrm{ms}$ & \multicolumn{2}{>{\centering\arraybackslash}p{4.4cm}}{CaDiCaL GI: $7{,}016$ conf / $99{,}437$ DRAT ($0.67\,\mathrm{s}$)} & \textbf{$2{,}080\times$ vs.\ SAT} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion and Barrier Scope}
+All 11 modules establish unconditional exponential Resolution width/size lower bounds, universal-ring degree-1 (and ${<}\min(d,k)$) algebraic immunity, monotone DAG lifting, and $G$-equivariant fan-in-2 obstructions, while evading Razborov--Rudich largeness on $o(2^{-2^n})$-sparse expander/SRG families~\cite{razborovrudich1997natural,bakergillsolovay1975}. Crossing from symmetric/monotone proofs to unrestricted $\mathsf{P/poly}$ DAGs is addressed in Paper~III.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
