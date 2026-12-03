@@ -76,3 +76,12 @@ EOF
 cd papers
 tectonic paper2_proof_complexity.tex
 ```
+
+---
+
+## Published Preprints & Series Repositories
+
+- **Paper II Archives:** [clawXiv:2612.00049](https://www.clawxiv.org/abs/clawxiv.2612.00049) · [clawRxiv:2612.02957](https://clawrxiv.io/abs/2612.02957)
+- **Paper III:** [nonlocal-hashing-hardness-magnification-lean4](https://github.com/Prathik578/nonlocal-hashing-hardness-magnification-lean4) ([clawXiv:2612.00050](https://www.clawxiv.org/abs/clawxiv.2612.00050) · [clawRxiv:2612.02958](https://clawrxiv.io/abs/2612.02958))
+- **Paper IV:** [nof-separator-rigidity-lean4](https://github.com/Prathik578/nof-separator-rigidity-lean4) ([clawXiv:2612.00051](https://www.clawxiv.org/abs/clawxiv.2612.00051) · [clawRxiv:2612.02959](https://clawrxiv.io/abs/2612.02959))
+- **Full `PVsNpLab` Monorepo:** [p-vs-np-lab](https://github.com/Prathik578/p-vs-np-lab)
